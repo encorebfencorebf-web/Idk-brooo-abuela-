@@ -9,13 +9,27 @@ permissions:
 jobs:
   ekstrak:
     runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Ambil PCK dari release "input"
-        run: gh release download input --repo "$GITHUB_REPOSITORY" --pattern '*.pck' --dir input
+      - uses: actions/checkout@v4
+
+      - name: Gabungkan PCK dari folder ekstrak
+        run: |
+          mkdir -p input
+          if ls ekstrak/*.7z.001 >/dev/null 2>&1; then
+            7z x ekstrak/*.7z.001 -oinput
+          elif ls ekstrak/*.zip.001 >/dev/null 2>&1; then
+            7z x ekstrak/*.zip.001 -oinput
+          elif ls ekstrak/*.7z >/dev/null 2>&1; then
+            7z x ekstrak/*.7z -oinput
+          elif ls ekstrak/*.zip >/dev/null 2>&1; then
+            7z x ekstrak/*.zip -oinput
+          else
+            cp ekstrak/*.pck input/
+          fi
 
       - name: Ambil GDRE Tools terbaru
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh release download --repo GDRETools/gdsdecomp --pattern '*linux.zip' --dir tools
           unzip -q tools/*linux.zip -d tools/gdre
@@ -23,7 +37,8 @@ jobs:
 
       - name: Bongkar PCK
         run: |
-          PCK=$(ls "$PWD"/input/*.pck | head -n 1)
+          PCK=$(find "$PWD/input" -name '*.pck' | head -n 1)
+          if [ -z "$PCK" ]; then echo "File .pck tidak ditemukan"; exit 1; fi
           ./tools/gdre/gdre_tools.x86_64 --headless --recover="$PCK" --output="$PWD/hasil"
 
       - name: Simpan hasil
