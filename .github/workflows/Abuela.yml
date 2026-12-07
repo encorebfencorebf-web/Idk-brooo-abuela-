@@ -1,0 +1,35 @@
+name: Ekstrak PCK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ekstrak:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Ambil PCK dari release "input"
+        run: gh release download input --repo "$GITHUB_REPOSITORY" --pattern '*.pck' --dir input
+
+      - name: Ambil GDRE Tools terbaru
+        run: |
+          gh release download --repo GDRETools/gdsdecomp --pattern '*linux.zip' --dir tools
+          unzip -q tools/*linux.zip -d tools/gdre
+          chmod +x tools/gdre/gdre_tools.x86_64
+
+      - name: Bongkar PCK
+        run: |
+          PCK=$(ls "$PWD"/input/*.pck | head -n 1)
+          ./tools/gdre/gdre_tools.x86_64 --headless --recover="$PCK" --output="$PWD/hasil"
+
+      - name: Simpan hasil
+        uses: actions/upload-artifact@v4
+        with:
+          name: hasil-ekstrak
+          path: hasil
+          if-no-files-found: error
+          retention-days: 3
