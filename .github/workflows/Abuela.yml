@@ -12,10 +12,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Gabungkan PCK dari folder ekstrak
+      - name: Gabungkan file dari folder ekstrak
         run: |
           mkdir -p input
-          ls -lh ekstrak
           if ls ekstrak/*.001 >/dev/null 2>&1; then
             cat ekstrak/*.[0-9][0-9][0-9] > gabung.7z
             7z x gabung.7z -oinput
@@ -26,7 +25,6 @@ jobs:
           else
             cp ekstrak/*.pck input/
           fi
-          ls -lhR input
 
       - name: Ambil GDRE Tools terbaru
         env:
@@ -38,9 +36,23 @@ jobs:
 
       - name: Bongkar PCK
         run: |
-          PCK=$(find "$PWD/input" -iname '*.pck' | head -n 1)
-          if [ -z "$PCK" ]; then echo "File .pck tidak ditemukan"; exit 1; fi
-          ./tools/gdre/gdre_tools.x86_64 --headless --recover="$PCK" --output="$PWD/hasil"
+          terbesar() { find "$PWD/input" -type f -printf '%s %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-; }
+          for i in 1 2 3; do
+            F=$(terbesar)
+            echo "File terbesar: $F"
+            file "$F"
+            case "${F,,}" in
+              *.pck|*.apk|*.exe) break ;;
+            esac
+            if [ "$(head -c 4 "$F")" = "GDPC" ]; then
+              mv "$F" "$PWD/input/game.pck"
+              F="$PWD/input/game.pck"
+              break
+            fi
+            7z x "$F" -o"$PWD/input/lapis$i" && rm "$F" || break
+          done
+          ls -lhR input
+          ./tools/gdre/gdre_tools.x86_64 --headless --recover="$F" --output="$PWD/hasil"
 
       - name: Simpan hasil
         uses: actions/upload-artifact@v4
