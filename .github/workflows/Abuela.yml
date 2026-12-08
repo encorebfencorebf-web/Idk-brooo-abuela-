@@ -119,6 +119,18 @@ jobs:
                   print('diperbaiki', f)
           PY
 
+      - name: Perbaiki script bawaan shell.tscn
+        run: |
+          python3 - <<'PY'
+          import glob, re
+          for p in glob.glob('hasil/SCENES/MODELS/shell.tscn'):
+              t = open(p, encoding='utf-8', errors='surrogateescape').read()
+              n = re.sub(r'(?m)^class_name [^\r\n]*\r?\n', '', t)
+              if n != t:
+                  open(p, 'w', encoding='utf-8', errors='surrogateescape').write(n)
+                  print('diperbaiki', p)
+          PY
+
       - name: Impor ulang dengan Godot 4.7.2
         continue-on-error: true
         env:
@@ -190,6 +202,7 @@ jobs:
 
           [preset.0.options]
 
+          gradle_build/use_gradle_build=false
           CFG
           timeout 1500 ./godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path hasil --export-pack "Android" "$PWD/export/abuela.pck" 2>&1 | tee log/export.txt
           ls -lh export
