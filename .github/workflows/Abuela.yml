@@ -34,6 +34,11 @@ jobs:
           unzip -q tools/*linux.zip -d tools/gdre
           chmod +x tools/gdre/gdre_tools.x86_64
 
+      - name: Opsi GDRE
+        run: |
+          mkdir -p log
+          ./tools/gdre/gdre_tools.x86_64 --headless --help 2>&1 | tee log/gdre-help.txt
+
       - name: Bongkar PCK
         run: |
           terbesar() { find "$PWD/input" -type f -printf '%s %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-; }
@@ -54,10 +59,55 @@ jobs:
           ls -lhR input
           ./tools/gdre/gdre_tools.x86_64 --headless --recover="$F" --output="$PWD/hasil"
 
+      - name: Aktifkan ETC2 ASTC untuk Android
+        run: |
+          python3 - <<'PY'
+          import glob, re
+          key = 'textures/vram_compression/import_etc2_astc=true'
+          for p in glob.glob('hasil/**/project.godot', recursive=True):
+              t = open(p, encoding='utf-8').read()
+              if key in t:
+                  print('sudah aktif:', p)
+                  continue
+              if re.search(r'\[rendering\]\r?\n', t):
+                  t = re.sub(r'\[rendering\]\r?\n', lambda m: m.group(0) + '\n' + key + '\n', t, count=1)
+              else:
+                  t += '\n[rendering]\n\n' + key + '\n'
+              open(p, 'w', encoding='utf-8').write(t)
+              print('diubah:', p)
+          PY
+
+      - name: Ringkasan hasil
+        run: |
+          mkdir -p log
+          {
+            echo "== file .blend / .glb / .gltf =="
+            find hasil -type f \( -iname '*.blend' -o -iname '*.glb' -o -iname '*.gltf' \) | head -50
+            echo "== file .blend.import =="
+            find hasil -type f -iname '*.blend.import' | head -50
+            echo "== isi .godot/imported =="
+            if [ -d hasil/.godot/imported ]; then ls hasil/.godot/imported | head -30; else echo "tidak ada"; fi
+            echo "== jumlah png =="
+            find hasil -type f -iname '*.png' | wc -l
+            echo "== jumlah ctex =="
+            find hasil -type f -iname '*.ctex' | wc -l
+            echo "== isi folder MODELS =="
+            ls -R hasil/MODELS 2>/dev/null | head -80
+            echo "== baris rendering di project.godot =="
+            grep -n -A4 '^\[rendering\]' hasil/project.godot 2>/dev/null
+          } | tee log/ringkasan.txt
+
       - name: Simpan hasil
         uses: actions/upload-artifact@v4
         with:
           name: hasil-ekstrak
           path: hasil
           if-no-files-found: error
+          retention-days: 3
+
+      - name: Simpan log
+        uses: actions/upload-artifact@v4
+        with:
+          name: log-gdre
+          path: log
           retention-days: 3
