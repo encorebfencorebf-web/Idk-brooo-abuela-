@@ -77,6 +77,60 @@ jobs:
               print('diubah:', p)
           PY
 
+      - name: Pasang model glb dan perbaiki referensi
+        run: |
+          if [ -d hasil/.assets ]; then cp -rn hasil/.assets/. hasil/; fi
+          python3 - <<'PY'
+          import glob, os, re
+          root = 'hasil'
+
+          for ext in ('.blend', '.fbx'):
+              for imp in glob.glob(root + '/**/*' + ext + '.import', recursive=True):
+                  base = imp[:-len('.import')]
+                  glb = base[:-len(ext)] + '.glb'
+                  if os.path.exists(glb) and not os.path.exists(base):
+                      os.remove(imp)
+                      print('hapus', imp)
+
+          pat = re.compile(r'res://([^"\']+?)\.(?:blend|fbx)(?=["\'])')
+
+          def ganti(m):
+              if os.path.exists(os.path.join(root, m.group(1) + '.glb')):
+                  return 'res://' + m.group(1) + '.glb'
+              return m.group(0)
+
+          for f in glob.glob(root + '/**/*', recursive=True):
+              if not f.endswith(('.tscn', '.tres', '.gd')):
+                  continue
+              with open(f, encoding='utf-8', errors='surrogateescape', newline='') as fh:
+                  teks = fh.read()
+              baris = teks.split('\n')
+              berubah = False
+              for i, b in enumerate(baris):
+                  baru = pat.sub(ganti, b)
+                  if baru != b:
+                      if b.lstrip().startswith('[ext_resource'):
+                          baru = re.sub(r' uid="uid://[^"]*"', '', baru)
+                      baris[i] = baru
+                      berubah = True
+              if berubah:
+                  with open(f, 'w', encoding='utf-8', errors='surrogateescape', newline='') as fh:
+                      fh.write('\n'.join(baris))
+                  print('diperbaiki', f)
+          PY
+
+      - name: Impor ulang dengan Godot 4.7.2
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p log
+          gh release download 4.7.2-stable --repo godotengine/godot-builds --pattern 'Godot_v4.7.2-stable_linux.x86_64.zip' --dir godot
+          unzip -q godot/*.zip -d godot
+          chmod +x godot/Godot_v4.7.2-stable_linux.x86_64
+          timeout 1500 ./godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path hasil --import 2>&1 | tee log/import.txt || true
+          grep -iE "error|failed|missing" log/import.txt | head -60 | tee log/import-errors.txt || true
+
       - name: Ringkasan hasil
         run: |
           mkdir -p log
@@ -93,6 +147,8 @@ jobs:
             find hasil -type f -iname '*.ctex' | wc -l
             echo "== isi folder MODELS =="
             ls -R hasil/MODELS 2>/dev/null | head -80
+            echo "== error saat impor Godot =="
+            head -40 log/import-errors.txt 2>/dev/null || echo "tidak ada log impor"
             echo "== baris rendering di project.godot =="
             grep -n -A4 '^\[rendering\]' hasil/project.godot 2>/dev/null
           } | tee log/ringkasan.txt
