@@ -129,7 +129,16 @@ jobs:
           unzip -q godot/*.zip -d godot
           chmod +x godot/Godot_v4.7.2-stable_linux.x86_64
           timeout 1500 ./godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path hasil --import 2>&1 | tee log/import.txt || true
-          grep -iE "error|failed|missing" log/import.txt | head -60 | tee log/import-errors.txt || true
+          grep -iE "error|failed|missing" log/import.txt | head -60 > log/import-errors.txt || true
+          timeout 1500 ./godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path hasil --import 2>&1 | tee log/import2.txt || true
+          grep -iE "error|failed|missing" log/import2.txt | head -60 > log/import2-errors.txt || true
+          : > log/model-belum.txt
+          find hasil/MODELS hasil/SCRIPTS -type f \( -iname '*.glb' -o -iname '*.gltf' \) | while IFS= read -r f; do
+            n=$(basename "$f")
+            if ! ls hasil/.godot/imported/"$n"-*.scn >/dev/null 2>&1; then
+              echo "BELUM: $f" >> log/model-belum.txt
+            fi
+          done
 
       - name: Ringkasan hasil
         run: |
@@ -147,11 +156,51 @@ jobs:
             find hasil -type f -iname '*.ctex' | wc -l
             echo "== isi folder MODELS =="
             ls -R hasil/MODELS 2>/dev/null | head -80
-            echo "== error saat impor Godot =="
-            head -40 log/import-errors.txt 2>/dev/null || echo "tidak ada log impor"
+            echo "== error impor pass 1 =="
+            head -20 log/import-errors.txt 2>/dev/null || echo "tidak ada log"
+            echo "== error impor pass 2 =="
+            head -40 log/import2-errors.txt 2>/dev/null || echo "tidak ada log"
+            echo "== model yang belum terimpor =="
+            cat log/model-belum.txt 2>/dev/null || echo "tidak ada log"
             echo "== baris rendering di project.godot =="
             grep -n -A4 '^\[rendering\]' hasil/project.godot 2>/dev/null
           } | tee log/ringkasan.txt
+
+      - name: Export PCK untuk Android
+        continue-on-error: true
+        run: |
+          mkdir -p export log
+          cat > hasil/export_presets.cfg <<'CFG'
+          [preset.0]
+
+          name="Android"
+          platform="Android"
+          runnable=true
+          advanced_options=false
+          dedicated_server=false
+          custom_features=""
+          export_filter="all_resources"
+          include_filter=""
+          exclude_filter=""
+          export_path=""
+          encryption_include_filters=""
+          encryption_exclude_filters=""
+          encrypt_pck=false
+          encrypt_directory=false
+
+          [preset.0.options]
+
+          CFG
+          timeout 1500 ./godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path hasil --export-pack "Android" "$PWD/export/abuela.pck" 2>&1 | tee log/export.txt
+          ls -lh export
+
+      - name: Simpan PCK
+        uses: actions/upload-artifact@v4
+        with:
+          name: abuela-pck
+          path: export
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Simpan hasil
         uses: actions/upload-artifact@v4
