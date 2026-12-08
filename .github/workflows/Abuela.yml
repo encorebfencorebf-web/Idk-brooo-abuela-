@@ -81,7 +81,7 @@ jobs:
         run: |
           if [ -d hasil/.assets ]; then cp -rn hasil/.assets/. hasil/; fi
           python3 - <<'PY'
-          import glob, os, re
+          import glob, os, re, shutil
           root = 'hasil'
 
           for ext in ('.blend', '.fbx'):
@@ -89,6 +89,9 @@ jobs:
                   base = imp[:-len('.import')]
                   glb = base[:-len(ext)] + '.glb'
                   if os.path.exists(glb) and not os.path.exists(base):
+                      dst = os.path.join('old_imports', os.path.relpath(imp, root))
+                      os.makedirs(os.path.dirname(dst), exist_ok=True)
+                      shutil.copy(imp, dst)
                       os.remove(imp)
                       print('hapus', imp)
 
@@ -142,6 +145,46 @@ jobs:
           chmod +x godot/Godot_v4.7.2-stable_linux.x86_64
           timeout 1500 ./godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path hasil --import 2>&1 | tee log/import.txt || true
           grep -iE "error|failed|missing" log/import.txt | head -60 > log/import-errors.txt || true
+          python3 - <<'PY'
+          import glob, os, re
+
+          akhir = re.compile(r'^_subresources=\{.*?^\}[ \t]*$', re.S | re.M)
+          root = 'hasil'
+
+          def baca(p):
+              with open(p, encoding='utf-8', errors='surrogateescape', newline='') as f:
+                  return f.read()
+
+          def tulis(p, t):
+              with open(p, 'w', encoding='utf-8', errors='surrogateescape', newline='') as f:
+                  f.write(t)
+
+          for old in glob.glob('old_imports/**/*.import', recursive=True):
+              rel = os.path.relpath(old, 'old_imports')
+              base = re.sub(r'\.(blend|fbx)\.import$', '', rel)
+              new = os.path.join(root, base + '.glb.import')
+              if not os.path.exists(new):
+                  print('tidak ada .glb.import untuk', rel)
+                  continue
+              m = akhir.search(baca(old))
+              if not m:
+                  continue
+              blok = m.group(0).rstrip()
+              t = baca(new)
+              if re.search(r'^_subresources=\{\}[ \t]*\r?$', t, re.M):
+                  t = re.sub(r'^_subresources=\{\}[ \t]*\r?$', lambda _: blok, t, count=1, flags=re.M)
+              elif akhir.search(t):
+                  t = akhir.sub(lambda _: blok, t, count=1)
+              elif re.search(r'^_subresources=', t, re.M):
+                  t = re.sub(r'^_subresources=.*$', lambda _: blok, t, count=1, flags=re.M)
+              else:
+                  t = re.sub(r'^\[params\][ \t]*\r?\n', lambda x: x.group(0) + blok + '\n', t, count=1, flags=re.M)
+              tulis(new, t)
+              nama = os.path.basename(base) + '.glb'
+              for f in glob.glob(os.path.join(root, '.godot', 'imported', glob.escape(nama) + '-*')):
+                  os.remove(f)
+              print('subresources dipasang:', new)
+          PY
           timeout 1500 ./godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path hasil --import 2>&1 | tee log/import2.txt || true
           grep -iE "error|failed|missing" log/import2.txt | head -60 > log/import2-errors.txt || true
           : > log/model-belum.txt
