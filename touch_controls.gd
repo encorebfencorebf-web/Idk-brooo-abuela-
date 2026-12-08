@@ -5,6 +5,8 @@ extends CanvasLayer
 
 const TAMPILKAN_SELALU := false  # true = tampil juga di menu (menu jadi tidak bisa disentuh, hanya untuk melihat bentuk)
 const SKALA_KAMERA := 1.6        # naikkan kalau kamera terasa lambat
+const JALUR_KAMERA := "keduanya" # "mouse", "stick" (camera_left/right/up/down), atau "keduanya"
+const STICK_PEMBAGI := 20.0      # piksel geser per frame untuk stick penuh
 const JOY_RADIUS := 90.0
 const JOY_DEADZONE := 0.18
 const BASE_TINGGI := 648.0
@@ -33,6 +35,7 @@ var _joy_vec := Vector2.ZERO
 var _look_finger := -1
 var _tombol: Array = []
 var _kuat := {}
+var _stick_baru := false
 
 
 func _ready() -> void:
@@ -80,6 +83,14 @@ func _susun() -> void:
 
 
 func _process(_delta: float) -> void:
+	# Godot mengirim input dari node paling bawah dulu, jadi kita pindah ke posisi terakhir
+	var akar := get_tree().root
+	if get_index() != akar.get_child_count() - 1:
+		akar.move_child.call_deferred(self, -1)
+	if JALUR_KAMERA != "mouse" and not _stick_baru:
+		for a in ["camera_left", "camera_right", "camera_up", "camera_down"]:
+			_kirim(a, false)
+	_stick_baru = false
 	var main := TAMPILKAN_SELALU or _sedang_main()
 	if main != _aktif:
 		_aktif = main
@@ -150,11 +161,26 @@ func _sentuh_geser(idx: int, pos: Vector2, rel: Vector2) -> void:
 		_atur_gerak()
 		_ui.queue_redraw()
 	elif idx == _look_finger:
-		var ev := InputEventMouseMotion.new()
-		ev.relative = rel * SKALA_KAMERA
-		ev.position = _ui.size * 0.5
-		ev.global_position = ev.position
-		Input.parse_input_event(ev)
+		var gerak := rel * SKALA_KAMERA
+		if JALUR_KAMERA != "stick":
+			var ev := InputEventMouseMotion.new()
+			ev.relative = gerak
+			ev.screen_relative = gerak
+			ev.velocity = gerak * 60.0
+			ev.screen_velocity = ev.velocity
+			ev.position = _ui.size * 0.5
+			ev.global_position = ev.position
+			Input.parse_input_event(ev)
+		if JALUR_KAMERA != "mouse":
+			_stick_kamera(gerak)
+
+
+func _stick_kamera(gerak: Vector2) -> void:
+	_stick_baru = true
+	var x := clampf(gerak.x / STICK_PEMBAGI, -1.0, 1.0)
+	var y := clampf(gerak.y / STICK_PEMBAGI, -1.0, 1.0)
+	_sumbu("camera_left", "camera_right", x)
+	_sumbu("camera_up", "camera_down", y)
 
 
 func _atur_gerak() -> void:
