@@ -267,6 +267,11 @@ jobs:
               print(open(p, encoding='utf-8', errors='replace').read()[:700])
           PY
 
+      - name: Diagnosa kamera
+        run: |
+          mkdir -p log
+          grep -rnE --include='*.gd' --include='*.tscn' --exclude-dir=.godot --exclude-dir=.assets "InputEventMouseMotion|mouse_mode|screen_relative|\.relative|camera_(left|right|up|down)|sensitivity|InputEventScreen" hasil | head -150 | tee log/kamera.txt || true
+
       - name: Ringkasan hasil
         run: |
           mkdir -p log
