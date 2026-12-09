@@ -163,6 +163,49 @@ jobs:
                   print('diperbaiki', p)
           PY
 
+      - name: Hapus hitbox tembok putih
+        run: |
+          python3 - <<'PY'
+          import glob, re
+
+          # Hanya node bernama persis "Hitboxes" (tembok putih).
+          # "GrannyHitboxes" sengaja tidak disentuh supaya Granny tetap normal.
+          kode = (
+              "\t# patch: sembunyikan hitbox tembok putih\n"
+              "\tfor h in find_children(\"Hitboxes\", \"Node3D\", true, false):\n"
+              "\t\th.visible = false\n"
+              "\t\tfor c in h.find_children(\"*\", \"CollisionObject3D\", true, false):\n"
+              "\t\t\tc.collision_layer = 0\n"
+              "\t\t\tc.collision_mask = 0\n"
+          )
+
+          ketemu = False
+          for p in glob.glob('hasil/**/*.gd', recursive=True):
+              if '/.godot/' in p or '/.assets/' in p:
+                  continue
+              with open(p, encoding='utf-8', errors='surrogateescape', newline='') as f:
+                  t = f.read()
+              if 'class_name MainGame' not in t:
+                  continue
+              ketemu = True
+              if '# patch: sembunyikan hitbox' in t:
+                  print('sudah dipatch:', p)
+                  break
+              m = re.search(r'func _ready\(\)\s*->\s*void\s*:[ \t]*\r?\n', t)
+              if not m:
+                  print('PERINGATAN: _ready tidak ketemu di', p)
+                  break
+              nl = '\r\n' if '\r\n' in t else '\n'
+              t = t[:m.end()] + kode.replace('\n', nl) + t[m.end():]
+              with open(p, 'w', encoding='utf-8', errors='surrogateescape', newline='') as f:
+                  f.write(t)
+              print('hitbox dihapus lewat', p)
+              break
+
+          if not ketemu:
+              print('PERINGATAN: script MainGame tidak ketemu')
+          PY
+
       - name: Impor ulang dengan Godot 4.7.2
         continue-on-error: true
         env:
