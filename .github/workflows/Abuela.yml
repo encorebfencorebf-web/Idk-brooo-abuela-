@@ -168,15 +168,23 @@ jobs:
           python3 - <<'PY'
           import glob, re
 
-          # Hanya node bernama persis "Hitboxes" (tembok putih).
-          # "GrannyHitboxes" sengaja tidak disentuh supaya Granny tetap normal.
+          # Pola "*Hitboxes" mengenai "Hitboxes" dan "GrannyHitboxes".
+          # Tembok putih yang menghalangi adalah GrannyHitboxes.
           kode = (
               "\t# patch: sembunyikan hitbox tembok putih\n"
-              "\tfor h in find_children(\"Hitboxes\", \"Node3D\", true, false):\n"
+              "\tfor h in find_children(\"*Hitboxes\", \"Node3D\", true, false):\n"
               "\t\th.visible = false\n"
-              "\t\tfor c in h.find_children(\"*\", \"CollisionObject3D\", true, false):\n"
-              "\t\t\tc.collision_layer = 0\n"
-              "\t\t\tc.collision_mask = 0\n"
+              "\t\tif h.name == \"GrannyHitboxes\":\n"
+              "\t\t\tfor c in h.find_children(\"*\", \"CollisionObject3D\", true, false):\n"
+              "\t\t\t\tc.collision_layer = 524288\n"
+              "\t\t\t\tc.collision_mask = 0\n"
+              "\tvar g = get_node_or_null(\"GrannyBob\")\n"
+              "\tif g:\n"
+              "\t\tif g is CollisionObject3D:\n"
+              "\t\t\tg.collision_mask |= 524288\n"
+              "\t\telse:\n"
+              "\t\t\tfor b in g.find_children(\"*\", \"CharacterBody3D\", true, false):\n"
+              "\t\t\t\tb.collision_mask |= 524288\n"
           )
 
           ketemu = False
